@@ -1,6 +1,6 @@
 {
   "name": "listen-later",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Chrome extension that reads any article aloud with a local neural voice (Kokoro-82M) and highlights each word in place.",
   "homepage": "https://github.com/gpautomations/listen-later",
@@ -15,7 +15,8 @@
     "build": "node build.mjs",
     "build:store": "STORE=1 node build.mjs",
     "build:all": "node build.mjs && STORE=1 node build.mjs",
-    "package": "python3 scripts/package.py dist listen-later-extension.zip listen-later-extension && python3 scripts/package.py dist-store store/listen-later-store-0.2.0.zip",
+    "package": "python3 scripts/package.py dist listen-later-extension.zip listen-later-extension && python3 scripts/package.py dist-store store/listen-later-store-0.3.0.zip",
+    "test": "node test/manifest-permissions.mjs && node test/episode-html.mjs && node test/save-plan.mjs",
     "build:espeak": "bash third_party/espeak-ng/build.sh"
   },
   "dependencies": {
