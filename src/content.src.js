@@ -1,10 +1,8 @@
 // Listen Later content script: finds the article, wraps its words in place, and drives a floating player.
 // Injected only after the user turns the page on (toolbar, menu, shortcut, or a site they pinned).
 import { Readability, isProbablyReaderable } from "@mozilla/readability";
-import { driveClientConfigured } from "./lib/drive-config.mjs";
 import { buildEpisodeHtml, bytesToBase64, concatFloat32, episodeFilename, float32FromBase64 } from "./lib/episode.mjs";
 import { encodeImageBlob, encodeImageSource, IMAGE_MIN_EDGE } from "./lib/images.mjs";
-import { qrSvg } from "./lib/qr.mjs";
 import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatClock, remainingSeconds, speechSeconds } from "./lib/speech-audio.mjs";
 
 (() => {
@@ -173,10 +171,7 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     .savebox button.wide:hover { background: rgba(255,255,255,.16); color: #fff; }
     .savebox button.wide.go { background: #ffbe00; color: #111; }
     .savebox button.wide.go:hover { background: #ffd24d; color: #111; }
-    .savebox button[hidden], .savebox p[hidden], .savebox div[hidden] { display: none; }
-    .save-link-row a { color: #ffbe00; }
-    .qr { background: #fff; border-radius: 8px; padding: 8px; margin: 0 0 8px; width: fit-content; }
-    .qr svg { display: block; width: 180px; height: 180px; }
+    .savebox button[hidden] { display: none; }
   </style>
   <div class="wrap" role="region" aria-label="Listen Later player">
     <div class="card toast" role="status" aria-live="polite"></div>
@@ -185,12 +180,8 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
       <p class="save-estimate"></p>
       <div class="meter" hidden><div></div></div>
       <p class="save-time"></p>
-      <p class="save-link-row" hidden><a class="save-link" target="_blank" rel="noopener noreferrer"></a></p>
-      <div class="qr" hidden></div>
-      <p class="save-phone" hidden></p>
       <div class="save-actions">
         <button class="wide go" type="button">Continue</button>
-        <button class="wide drive" type="button" hidden>Save to Google Drive</button>
         <button class="wide stop" type="button">Cancel</button>
       </div>
     </div>
@@ -219,8 +210,7 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
   const ui = { play: $(".play"), prev: $(".prev"), next: $(".next"), status: $(".status"), follow: $(".follow"), speed: $(".speed"), voice: $(".voice"), quality: $(".quality"),
     close: $(".close"), phone: $(".phone"), save: $(".save"), always: $(".always"), gear: $(".gear"), settings: $(".settings"), toast: $(".toast"),
     savebox: $(".savebox"), saveTitle: $(".save-title"), saveEstimate: $(".save-estimate"), saveTime: $(".save-time"),
-    saveLinkRow: $(".save-link-row"), saveLink: $(".save-link"), saveQr: $(".qr"), savePhone: $(".save-phone"),
-    saveMeter: $(".meter"), saveFill: $(".meter > div"), saveGo: $(".savebox .go"), saveDrive: $(".savebox .drive"), saveStop: $(".savebox .stop") };
+    saveMeter: $(".meter"), saveFill: $(".meter > div"), saveGo: $(".savebox .go"), saveStop: $(".savebox .stop") };
   const ICON_PLAY = I.play, ICON_PAUSE = I.pause, ICON_LOAD = I.load;
   let toastTimer = 0;
   function toast(html, kind = "ok", ms = 6000) {
@@ -541,55 +531,11 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
   chrome.storage.local.get("synthWallPerAudio").then((v) => {
     if (v.synthWallPerAudio > 0.05 && v.synthWallPerAudio < 30) synthRate = v.synthWallPerAudio;
   });
-  function driveOn() {
-    try { return driveClientConfigured(chrome.runtime.getManifest().oauth2?.client_id); }
-    catch (e) { return false; }
-  }
-  function clearDriveLink() {
-    ui.saveLinkRow.hidden = true;
-    ui.saveLink.removeAttribute("href");
-    ui.saveLink.textContent = "";
-    ui.saveQr.hidden = true;
-    ui.saveQr.replaceChildren();
-    ui.savePhone.hidden = true;
-    ui.savePhone.textContent = "";
-    host.removeAttribute("data-save-url");
-  }
   function hideSaveBox() {
     ui.savebox.classList.remove("show");
     ui.saveMeter.hidden = true;
-    clearDriveLink();
   }
   function showSaveBox() { ui.savebox.classList.add("show"); }
-  function driveFileUrl(up) {
-    const id = String(up?.id || "");
-    const fallback = /^[a-zA-Z0-9_-]+$/.test(id) ? `https://drive.google.com/file/d/${id}/view` : "";
-    const raw = String(up?.url || fallback);
-    try {
-      const u = new URL(raw);
-      if (u.protocol !== "https:") return "";
-      if (u.hostname !== "drive.google.com" && u.hostname !== "docs.google.com") return "";
-      return u.toString();
-    } catch (e) {
-      return "";
-    }
-  }
-  function showDriveLink(up) {
-    const url = driveFileUrl(up);
-    if (!url) return;
-    ui.saveLink.href = url;
-    ui.saveLink.textContent = "Open in Google Drive";
-    ui.saveLinkRow.hidden = false;
-    try {
-      ui.saveQr.innerHTML = qrSvg(url);
-      ui.saveQr.hidden = false;
-    } catch (e) {
-      ui.saveQr.hidden = true;
-    }
-    ui.savePhone.hidden = false;
-    ui.savePhone.textContent = "Scan the code to open this file on your phone. Sign in to the same Google account. The file stays private. Google Drive's preview and the iPhone Files preview (Quick Look) do not play the page. Download the file, then open it in Safari or Chrome.";
-    setAttr("save-url", url);
-  }
   function articleOrder(art) {
     const root = art?.root && art.root.nodeType === 1 ? art.root : document.body;
     const images = [...root.querySelectorAll("img")].filter((img) => !img.closest("#listen-later-host"));
@@ -673,13 +619,10 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     const token = (S.imageToken = (S.imageToken || 0) + 1);
     host.removeAttribute("data-save-images");
     host.removeAttribute("data-save-image-bytes");
-    clearDriveLink();
     ui.saveTitle.textContent = "Save episode";
     ui.saveTime.textContent = S.modelReady ? "" : "The first time also downloads the voice model.";
     ui.saveGo.hidden = false;
-    ui.saveDrive.hidden = !driveOn();
     ui.saveGo.disabled = true;
-    ui.saveDrive.disabled = true;
     ui.saveStop.textContent = "Cancel";
     ui.saveMeter.hidden = true;
     ui.saveFill.style.width = "0";
@@ -713,7 +656,6 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     }).finally(() => {
       if (token !== S.imageToken) return;
       ui.saveGo.disabled = false;
-      ui.saveDrive.disabled = false;
     });
   }
   async function chooseSaveFile(filename) {
@@ -742,33 +684,12 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     if (!r?.ok) throw new Error(r?.error || "Chrome could not ask where to save the file.");
     return { where: "Chrome asked where to save it." };
   }
-  function waitForDrive() {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => { chrome.runtime.onMessage.removeListener(onMsg); resolve(false); }, 180000);
-      function onMsg(msg) {
-        if (msg?.type !== "drive-ready" && msg?.type !== "drive-denied") return;
-        clearTimeout(timer);
-        chrome.runtime.onMessage.removeListener(onMsg);
-        resolve(msg.type === "drive-ready");
-      }
-      chrome.runtime.onMessage.addListener(onMsg);
-    });
-  }
-  async function saveEpisode(destination) {
+  async function saveEpisode() {
     if (S.saving) return;
     const title = norm(S.article?.title) || document.title || "Article";
     const filename = episodeFilename(title);
-    const plan = destination === "drive" ? { drive: true } : await chooseSaveFile(filename);
+    const plan = await chooseSaveFile(filename);
     if (plan.cancelled) { setAttr("save-phase", "cancelled"); hideSaveBox(); return; }
-    if (plan.drive) {
-      const ready = await chrome.runtime.sendMessage({ type: "drive-has-token" });
-      if (!ready?.ok) {
-        await chrome.runtime.sendMessage({ type: "open-drive-auth" });
-        ui.saveTime.textContent = "Allow Google Drive in the tab Chrome just opened, then this will continue.";
-        const ok = await waitForDrive();
-        if (!ok) { toast("Google Drive was not connected.", "err"); setAttr("save-phase", "cancelled"); return; }
-      }
-    }
     if (S.playing) await pause();
     setSaveLocked(true);
     S.cancelSave = false;
@@ -776,7 +697,6 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     const epoch = S.epoch;
     send({ type: "epoch", epoch }).catch(() => {});
     ui.saveGo.hidden = true;
-    ui.saveDrive.hidden = true;
     ui.saveStop.textContent = "Cancel";
     ui.saveTitle.textContent = "Creating audio";
     showSaveBox();
@@ -860,22 +780,11 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
         durationSec: audioSec,
       });
       const htmlBytes = new TextEncoder().encode(html).length;
-      let where = "";
-      let uploaded = null;
-      if (plan.drive) {
-        const up = await chrome.runtime.sendMessage({ type: "upload-episode", filename, html });
-        if (!up?.ok) throw new Error(up?.error || "Google Drive upload failed");
-        uploaded = up;
-        where = "Saved to your Google Drive, in the Listen Later folder.";
-      } else {
-        const wrote = await writeEpisode(plan, filename, html);
-        where = wrote.where;
-      }
+      const wrote = await writeEpisode(plan, filename, html);
       ui.saveFill.style.width = "100%";
       ui.saveTitle.textContent = "Saved";
       ui.saveEstimate.textContent = `${filename} (${formatBytes(htmlBytes)}).`;
-      ui.saveTime.textContent = where + " Open the HTML file anytime, even offline.";
-      if (uploaded) showDriveLink(uploaded);
+      ui.saveTime.textContent = wrote.where + " Open the HTML file anytime, even offline.";
       ui.saveStop.textContent = "Close";
       setAttr("save-phase", "done");
       setAttr("saved", filename);
@@ -900,8 +809,7 @@ import { defaultSynthRate, encodePcm, estimateHtmlBytes, formatBytes, formatCloc
     }
   }
   ui.save.onclick = () => { openSaveDialog(); };
-  ui.saveGo.onclick = () => { saveEpisode("file"); };
-  ui.saveDrive.onclick = () => { saveEpisode("drive"); };
+  ui.saveGo.onclick = () => { saveEpisode(); };
   ui.saveStop.onclick = () => {
     if (!S.saving) { setAttr("save-phase", host.dataset.savePhase === "done" ? "done" : "cancelled"); hideSaveBox(); return; }
     S.cancelSave = true;

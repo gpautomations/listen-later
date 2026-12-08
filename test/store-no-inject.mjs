@@ -25,9 +25,25 @@ try {
     const m = chrome.runtime.getManifest();
     return { version: m.version, hosts: m.host_permissions, content_scripts: m.content_scripts || null };
   });
-  if (manifest.version !== "0.2.0") throw new Error("version changed");
+  if (manifest.version !== "0.3.0") throw new Error("version is " + manifest.version);
   if (manifest.content_scripts) throw new Error("store build still has content_scripts");
+  const full = await sw.evaluate(() => chrome.runtime.getManifest());
+  if (full.oauth2) throw new Error("store build still has oauth2");
+  if ((full.permissions || []).includes("identity") || (full.optional_permissions || []).includes("identity")) throw new Error("store build still has identity");
+  if (!(full.permissions || []).includes("downloads")) throw new Error("downloads permission missing");
   if (manifest.hosts.some((h) => h.startsWith("http://") || h === "<all_urls>")) throw new Error("unexpected host " + manifest.hosts.join(","));
+  const extId = sw.url().split("/")[2];
+  const extPage = await ctx.newPage();
+  await extPage.goto("chrome://extensions/?errors=" + extId).catch(() => {});
+  await extPage.waitForTimeout(800);
+  const extensionsPage = await extPage.evaluate(() => {
+    const root = document.querySelector("extensions-manager")?.shadowRoot;
+    const text = (root?.textContent || "").replace(/\s+/g, " ");
+    const bad = text.match(/Manifest[^.]{0,80}|Could not load[^.]{0,80}|Service worker registration failed[^.]{0,80}/i);
+    return bad ? bad[0] : "none shown";
+  }).catch((e) => "n/a: " + e.message);
+  await extPage.close();
+  if (extensionsPage !== "none shown" && !extensionsPage.startsWith("n/a:")) throw new Error("extension errors: " + extensionsPage);
   const page = await ctx.newPage();
   await page.goto(`http://127.0.0.1:${port}/article`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
@@ -35,7 +51,7 @@ try {
   const activated = await requestActivate(sw, page);
   if (activated?.ok) throw new Error("store build injected without a user gesture or host permission");
   if (await page.locator("#listen-later-host").count()) throw new Error("player appeared after a denied activate");
-  console.log(JSON.stringify({ manifest, activated, playerOnLoad: 0 }));
+  console.log(JSON.stringify({ manifest, activated, playerOnLoad: 0, extensionsPage }));
 } finally {
   await ctx.close();
   server.close();

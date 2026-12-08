@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Zips a built extension folder reproducibly (sorted entries, fixed timestamps).
 #   python3 scripts/package.py dist listen-later-extension.zip listen-later-extension
-#   python3 scripts/package.py dist-store store/listen-later-store-0.2.0.zip
+#   python3 scripts/package.py dist-store store/listen-later-store-0.3.0.zip
 import os, sys, zipfile
 src, out = sys.argv[1], sys.argv[2]
 prefix = sys.argv[3] if len(sys.argv) > 3 else ""

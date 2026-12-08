@@ -17,7 +17,7 @@ const r = {};
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker", { timeout: 15000 }));
 r.extensionLoaded = !!sw; r.extId = sw.url().split("/")[2];
 r.manifest = await sw.evaluate(() => { const m = chrome.runtime.getManifest(); return { version: m.version, permissions: m.permissions, host_permissions: m.host_permissions, optional_host_permissions: m.optional_host_permissions, content_scripts: m.content_scripts || null, commands: Object.keys(m.commands || {}) }; });
-if (r.manifest.version !== "0.2.0") throw new Error("version changed");
+if (r.manifest.version !== "0.3.0") throw new Error("version is " + r.manifest.version);
 if (r.manifest.content_scripts) throw new Error("content_scripts must be omitted");
 for (const key of ["activeTab", "scripting", "contextMenus"]) if (!r.manifest.permissions.includes(key)) throw new Error("missing " + key);
 r.grantedOrigins = (await sw.evaluate(() => chrome.permissions.getAll())).origins;

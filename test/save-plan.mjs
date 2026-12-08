@@ -1,6 +1,4 @@
-// Estimates, the hidden Drive client id, and the WebM header. Opus size is measured in test/opus-size.mjs.
-import { driveClientConfigured } from "../src/lib/drive-config.mjs";
-import { qrSvg } from "../src/lib/qr.mjs";
+// Estimates and the WebM header. Opus size is measured in test/opus-size.mjs.
 import { estimateHtmlBytes, formatBytes, muxOpusWebm, remainingSeconds, speechSeconds } from "../src/lib/speech-audio.mjs";
 
 const fail = (s) => { console.error(s); process.exit(1); };
@@ -14,12 +12,7 @@ if (Math.abs(measured - 3) > 0.01) fail("measured remaining " + measured);
 const htmlBytes = estimateHtmlBytes(60, 0);
 if (htmlBytes < 200000 || htmlBytes > 400000) fail("html estimate " + htmlBytes);
 if (estimateHtmlBytes(60, 0, 50000) - htmlBytes !== 50000) fail("image bytes not added");
-const svg = qrSvg("https://drive.google.com/file/d/abc/view");
-if (!svg.startsWith("<svg") || svg.includes("<script") || svg.includes("drive.google.com")) fail("qr leaked the url or is not local svg");
 if (formatBytes(htmlBytes).includes("—")) fail("em dash in size");
-if (driveClientConfigured("REPLACE_ME.apps.googleusercontent.com")) fail("placeholder looked configured");
-if (driveClientConfigured("")) fail("empty client id");
-if (!driveClientConfigured("123-abc.apps.googleusercontent.com")) fail("real client id hidden");
 
 const desc = new Uint8Array(19);
 desc.set(new TextEncoder().encode("OpusHead"), 0);

@@ -1,22 +1,22 @@
-// The store manifest must stay opt-in: no content script on every page, version still 0.2.0.
+// The store manifest must stay opt-in, at 0.3.0, with no Google Drive client.
 import fs from "node:fs";
 
 const m = JSON.parse(fs.readFileSync(new URL("../src/manifest.json", import.meta.url), "utf8"));
 const problems = [];
 const fail = (s) => problems.push(s);
 
-if (m.version !== "0.2.0") fail("version was bumped (" + m.version + ")");
+if (m.version !== "0.3.0") fail("version is " + m.version);
 if (m.content_scripts) fail("content_scripts is set");
-for (const key of ["activeTab", "scripting", "contextMenus", "offscreen", "storage"]) {
+for (const key of ["activeTab", "scripting", "contextMenus", "offscreen", "storage", "downloads"]) {
   if (!m.permissions.includes(key)) fail("missing permission " + key);
 }
-if (!m.permissions.includes("downloads")) fail("missing downloads permission for the save dialog fallback");
-if (m.permissions.includes("identity")) fail("identity should stay optional until Google Drive is connected");
-if (!m.optional_permissions?.includes("identity")) fail("optional identity permission missing");
-if (!String(m.oauth2?.client_id || "").startsWith("REPLACE_ME.")) fail("oauth client id must stay unset");
-if (JSON.stringify(m.oauth2?.scopes || []) !== JSON.stringify(["https://www.googleapis.com/auth/drive.file"])) fail("oauth scope must be drive.file only");
+const allowed = new Set(["offscreen", "storage", "activeTab", "scripting", "contextMenus", "downloads"]);
+for (const key of m.permissions) if (!allowed.has(key)) fail("unexpected permission " + key);
+if (m.optional_permissions) fail("optional_permissions should be omitted: " + JSON.stringify(m.optional_permissions));
+if (m.oauth2) fail("oauth2 block must not ship");
+if (m.permissions.includes("identity")) fail("identity permission must not ship");
 const hosts = JSON.stringify(m.host_permissions || []);
-if (hosts.includes("<all_urls>") || hosts.includes("http://*/*") || hosts.includes("https://*/*")) fail("broad host_permissions: " + hosts);
+if (hosts.includes("<all_urls>") || hosts.includes("http://*/*") || hosts.includes("https://*/*") || hosts.includes("googleapis.com")) fail("broad or Drive host_permissions: " + hosts);
 if (!m.commands?.["listen-page"]?.description) fail("missing listen-page command");
 if (m.commands["listen-page"].suggested_key?.default !== "Alt+Shift+L") fail("shortcut changed");
 const optional = m.optional_host_permissions || [];

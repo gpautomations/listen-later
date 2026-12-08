@@ -34,7 +34,7 @@ try {
     };
   });
   if (report.manifest.content_scripts) throw new Error("content_scripts still in the built manifest");
-  if (report.manifest.version !== "0.2.0") throw new Error("version changed");
+  if (report.manifest.version !== "0.3.0") throw new Error("version is " + report.manifest.version);
   if (!report.manifest.permissions.includes("activeTab")) throw new Error("activeTab missing");
 
   const page = await ctx.newPage();
@@ -63,12 +63,12 @@ try {
   report.saveEstimate = await host.locator(".save-estimate").innerText();
   report.saveImages = await host.getAttribute("data-save-images");
   report.saveImageBytes = Number(await host.getAttribute("data-save-image-bytes"));
-  report.driveHidden = await host.locator("button.drive").evaluate((el) => el.hidden);
+  report.driveButtons = await host.locator("button.drive").count();
   if (!/File about/.test(report.saveEstimate)) throw new Error("estimate missing: " + report.saveEstimate);
   if (report.saveImages !== "1") throw new Error("expected one article picture, got " + report.saveImages);
   if (!(report.saveImageBytes > 100)) throw new Error("picture bytes missing from the estimate");
   if (!/Including/.test(report.saveEstimate)) throw new Error("estimate omitted pictures: " + report.saveEstimate);
-  if (!report.driveHidden) throw new Error("Drive button is visible without a client id");
+  if (report.driveButtons !== 0) throw new Error("Drive button is still in the player");
   await host.locator(".savebox .stop").click();
   await page.waitForFunction(() => document.querySelector("#listen-later-host")?.dataset.savePhase === "cancelled", null, { timeout: 5000 });
 
